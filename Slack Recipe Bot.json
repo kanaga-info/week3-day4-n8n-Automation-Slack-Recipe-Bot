@@ -1,0 +1,357 @@
+{
+  "name": "Slack Recipe Bot",
+  "nodes": [
+    {
+      "parameters": {
+        "trigger": [
+          "message"
+        ],
+        "channelId": {
+          "__rl": true,
+          "value": "C0CLZ9URWBC",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0001-4000-8000-000000000001",
+      "name": "Slack Trigger",
+      "webhookId": "5f3c8a7e-2b1d-4c9a-9e6f-1a2b3c4d5e6f",
+      "type": "n8n-nodes-base.slackTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        304
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "wtLeX89IaacllhOY",
+          "name": "Slack Recipe"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c0000001-0000-4000-8000-000000000001",
+              "leftValue": "={{ $json.bot_id || $json.subtype || '' }}",
+              "operator": {
+                "operation": "empty",
+                "singleValue": true,
+                "type": "string"
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0002-4000-8000-000000000002",
+      "name": "Ignore Bot Messages",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        224,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s0000001-0000-4000-8000-000000000001",
+              "name": "recipe",
+              "type": "string",
+              "value": "={{ ($json.text || '').replace(/<@[A-Z0-9]+>/g, '').trim() }}"
+            },
+            {
+              "id": "s0000002-0000-4000-8000-000000000002",
+              "name": "channel",
+              "type": "string",
+              "value": "={{ $json.channel }}"
+            },
+            {
+              "id": "s0000003-0000-4000-8000-000000000003",
+              "name": "user",
+              "type": "string",
+              "value": "={{ $json.user }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0003-4000-8000-000000000003",
+      "name": "Capture Recipe Name",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        448,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c0000002-0000-4000-8000-000000000002",
+              "leftValue": "={{ /[a-zA-Z஀-௿ऀ-ॿ]{2,}/.test($json.recipe) && $json.recipe.length <= 100 }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0004-4000-8000-000000000004",
+      "name": "Is Recipe Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        656,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=List all the products and ingredients needed to make {{ $json.recipe }}.\nReturn a clear bulleted list with approximate quantities (for about 4 servings).\nKeep it short and practical: one line per item, starting each line with \"- \".\nGroup items if helpful (e.g. Main, Spices, Garnish) using a short heading line ending with a colon.\nDo not include cooking steps.\n\nIf \"{{ $json.recipe }}\" is not a recognisable dish or recipe name, reply with exactly one line that starts with UNCLEAR: followed by a short, friendly sentence asking the user to rephrase the recipe name.",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are a helpful cooking assistant that replies inside Slack. You only list ingredients and products needed for a recipe."
+            }
+          ]
+        }
+      },
+      "id": "a1b2c3d4-0005-4000-8000-000000000005",
+      "name": "Basic LLM Chain",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.6,
+      "position": [
+        896,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {
+          "maxTokens": 600,
+          "temperature": 0.3
+        }
+      },
+      "id": "a1b2c3d4-0006-4000-8000-000000000006",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        400
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "e4y3LyG1SJsA26UP",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Format the AI answer for Slack (mrkdwn)\nconst recipe = $('Capture Recipe Name').first().json.recipe;\nconst channel = $('Capture Recipe Name').first().json.channel;\nconst raw = ($input.first().json.text || '').trim();\n\nlet message;\n\nif (!raw || /^UNCLEAR:/i.test(raw)) {\n  const reason = raw.replace(/^UNCLEAR:\\s*/i, '').trim();\n  message = `:thinking_face: ${reason || `I couldn't recognise \"${recipe}\" as a recipe.`}\\nPlease type a recipe name, e.g. *Paneer Butter Masala*.`;\n} else {\n  const lines = raw\n    .replace(/\\*\\*(.+?)\\*\\*/g, '*$1*')\n    .replace(/^#{1,6}\\s*(.+)$/gm, '*$1*')\n    .split('\\n')\n    .map(l => l.trim())\n    .filter(Boolean)\n    .map(l => l.replace(/^[-*•]\\s+/, '• '));\n\n  message = `:shopping_trolley: *To make ${recipe} you'll need:*\\n${lines.join('\\n')}`;\n}\n\nreturn [{ json: { channel, message } }];"
+      },
+      "id": "a1b2c3d4-0007-4000-8000-000000000007",
+      "name": "Format for Slack",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.channel }}"
+        },
+        "text": "={{ $json.message }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "a1b2c3d4-0008-4000-8000-000000000008",
+      "name": "Send Ingredient List",
+      "webhookId": "d70ad12d-6038-413a-8db7-e57317884614",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1424,
+        176
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "wtLeX89IaacllhOY",
+          "name": "Slack Recipe"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.channel }}"
+        },
+        "text": ":wave: I didn't catch a recipe name. Please type the name of a dish, e.g. *Paneer Butter Masala* or *Chicken Biryani*.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "a1b2c3d4-0009-4000-8000-000000000009",
+      "name": "Ask to Rephrase",
+      "webhookId": "2de7b8f0-1d7b-4d4d-ab69-d57abd9a1c4d",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        896,
+        560
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "NfiqCUJGmLH08COq",
+          "name": "Slack account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Format for Slack",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Capture Recipe Name": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Is Recipe Valid?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Format for Slack": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Send Ingredient List",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Ignore Bot Messages": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Capture Recipe Name",
+            "type": "main"
+          }
+        ],
+        []
+      ]
+    },
+    "Is Recipe Valid?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Basic LLM Chain",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Ask to Rephrase",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "index": 0,
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel"
+          }
+        ]
+      ]
+    },
+    "Slack Trigger": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Ignore Bot Messages",
+            "type": "main"
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "dcff5c3e-72fd-40f9-b76a-13e98271f4f5",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "08fa0d46daefc2a3eab9106f34c851a2c45a64314dda7c04a8bb1da34675a9d3"
+  },
+  "nodeGroups": [],
+  "id": "78he4i4FrFaLbULd",
+  "tags": []
+}

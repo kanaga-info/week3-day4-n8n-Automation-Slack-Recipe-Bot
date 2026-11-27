@@ -1,0 +1,26 @@
+display_information:
+  name: Recipe Bot
+  description: Type a recipe name and get the list of ingredients you need.
+  background_color: "#2c2d30"
+features:
+  bot_user:
+    display_name: Recipe Bot
+    always_online: true
+oauth_config:
+  scopes:
+    bot:
+      - chat:write
+      - channels:history
+      - channels:read
+      - groups:history
+      - groups:read
+      - users:read
+settings:
+  event_subscriptions:
+    request_url: https://n8n-c75p.srv2180376.hstgr.cloud/webhook/5f3c8a7e-2b1d-4c9a-9e6f-1a2b3c4d5e6f/webhook
+    bot_events:
+      - message.channels
+      - message.groups
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false
